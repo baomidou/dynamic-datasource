@@ -19,6 +19,7 @@ import java.beans.Introspector;
 import java.beans.PropertyDescriptor;
 import java.lang.reflect.Method;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -43,7 +44,7 @@ public final class DsConfigUtil {
         Matcher matcher = LINE_PATTERN.matcher(str);
         StringBuffer sb = new StringBuffer();
         while (matcher.find()) {
-            matcher.appendReplacement(sb, matcher.group(1).toUpperCase());
+            matcher.appendReplacement(sb, matcher.group(1).toUpperCase(Locale.ROOT));
         }
         matcher.appendTail(sb);
         return sb.toString();
