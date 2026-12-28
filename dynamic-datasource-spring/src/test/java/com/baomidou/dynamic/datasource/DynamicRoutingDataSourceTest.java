@@ -23,8 +23,10 @@ import org.junit.jupiter.api.Test;
 import javax.sql.DataSource;
 import java.io.Closeable;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -98,6 +100,36 @@ class DynamicRoutingDataSourceTest {
         picked.add(router.getDataSource("g"));
         picked.add(router.getDataSource("g"));
         assertThat(picked).containsExactlyInAnyOrder(g1, g2);
+    }
+
+    @Test
+    void routingListenerShouldReportResolvedNameAndGroup() {
+        List<String> routes = new ArrayList<>();
+        router.setRoutingDecisionListener((name, group) -> routes.add(name + ":" + group));
+        assertThat(router.getDataSource("g_1")).isSameAs(g1);
+        assertThat(router.getDataSource("missing")).isSameAs(master);
+
+        router.setPrimary("g");
+        DataSource first = router.getDataSource(null);
+        DataSource second = router.getDataSource(null);
+        assertThat(first).isNotSameAs(second);
+        assertThat(routes.subList(0, 2)).containsExactly("g_1:", "master:");
+        assertThat(routes.subList(2, 4)).containsExactlyInAnyOrder("g_1:g", "g_2:g");
+
+        router.setStrict(true);
+        assertThatThrownBy(() -> router.getDataSource("missing")).isInstanceOf(CannotFindDataSourceException.class);
+        assertThat(routes).hasSize(4);
+    }
+
+    @Test
+    void failingRoutingListenerShouldNotPreventRouting() {
+        router.setRoutingDecisionListener((name, group) -> {
+            throw new IllegalStateException("unavailable meter");
+        });
+        assertThat(router.getDataSource("master")).isSameAs(master);
+        assertThat(router.getDataSource("g")).isIn(g1, g2);
+        router.setRoutingDecisionListener(null);
+        assertThat(router.getDataSource("master")).isSameAs(master);
     }
 
     @Test
