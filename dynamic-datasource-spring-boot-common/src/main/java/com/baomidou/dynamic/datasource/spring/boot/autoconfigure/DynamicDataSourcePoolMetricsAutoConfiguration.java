@@ -23,6 +23,7 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnSingleCandidate;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -37,6 +38,12 @@ import javax.sql.DataSource;
 @ConditionalOnClass({DataSource.class, MeterRegistry.class})
 @ConditionalOnBean({DataSource.class, MeterRegistry.class})
 public class DynamicDataSourcePoolMetricsAutoConfiguration {
+
+    @Bean
+    @ConditionalOnSingleCandidate(MeterRegistry.class)
+    DynamicDataSourceRoutingMetrics dynamicDataSourceRoutingMetrics(ObjectProvider<DataSource> dataSources, MeterRegistry registry) {
+        return new DynamicDataSourceRoutingMetrics(dataSources.getIfUnique(), registry);
+    }
 
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnClass(com.zaxxer.hikari.HikariDataSource.class)

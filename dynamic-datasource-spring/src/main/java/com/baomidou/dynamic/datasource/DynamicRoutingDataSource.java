@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 
 /**
  * 核心动态数据源组件
@@ -69,6 +70,7 @@ public class DynamicRoutingDataSource extends AbstractRoutingDataSource implemen
     @Setter
     private Boolean graceDestroy = false;
     private DataSourceUnwrapperChain dataSourceUnwrapperChain;
+    private volatile BiConsumer<String, String> routingDecisionListener;
 
     public DynamicRoutingDataSource(List<DynamicDataSourceProvider> providers) {
         this.providers = providers;
@@ -105,6 +107,39 @@ public class DynamicRoutingDataSource extends AbstractRoutingDataSource implemen
         return primary;
     }
 
+    /**
+     * Optional listener of resolved datasource name and group (empty for a direct route).
+     * Called only after successful resolution. A listener failure must not prevent routing.
+     *
+     * @param listener listener, or null to disable
+     */
+    public void setRoutingDecisionListener(BiConsumer<String, String> listener) {
+        this.routingDecisionListener = listener;
+    }
+
+    private void notifyRoutingDecision(String name, String group) {
+        BiConsumer<String, String> listener = routingDecisionListener;
+        if (listener != null) {
+            try {
+                listener.accept(name, group);
+            } catch (RuntimeException ex) {
+                log.debug("Failed to record datasource routing decision", ex);
+            }
+        }
+    }
+
+    private DataSource determineGroupDataSource(GroupDataSource groupDataSource) {
+        if (routingDecisionListener == null) {
+            return groupDataSource.determineDataSource();
+        }
+        String key = groupDataSource.determineDsKey();
+        DataSource dataSource = groupDataSource.getDataSourceMap().get(key);
+        if (dataSource != null) {
+            notifyRoutingDecision(key, groupDataSource.getGroupName());
+        }
+        return dataSource;
+    }
+
     @Override
     public DataSource determineDataSource() {
         String dsKey = DynamicDataSourceContextHolder.peek();
@@ -114,13 +149,15 @@ public class DynamicRoutingDataSource extends AbstractRoutingDataSource implemen
 
     private DataSource determinePrimaryDataSource() {
         log.debug("dynamic-datasource switch to the primary datasource");
-        DataSource dataSource = dataSourceMap.get(primary);
+        String primaryName = primary;
+        DataSource dataSource = dataSourceMap.get(primaryName);
         if (dataSource != null) {
+            notifyRoutingDecision(primaryName, "");
             return dataSource;
         }
-        GroupDataSource groupDataSource = groupDataSources.get(primary);
+        GroupDataSource groupDataSource = groupDataSources.get(primaryName);
         if (groupDataSource != null) {
-            return groupDataSource.determineDataSource();
+            return determineGroupDataSource(groupDataSource);
         }
         throw new CannotFindDataSourceException("dynamic-datasource can not find primary datasource");
     }
@@ -159,12 +196,13 @@ public class DynamicRoutingDataSource extends AbstractRoutingDataSource implemen
             GroupDataSource groupDataSource = groupDataSources.get(ds);
             if (groupDataSource != null) {
                 log.debug("dynamic-datasource switch to the datasource named [{}]", ds);
-                return groupDataSource.determineDataSource();
+                return determineGroupDataSource(groupDataSource);
             }
         }
         DataSource dataSource = dataSourceMap.get(ds);
         if (dataSource != null) {
             log.debug("dynamic-datasource switch to the datasource named [{}]", ds);
+            notifyRoutingDecision(ds, "");
             return dataSource;
         }
         if (strict) {

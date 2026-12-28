@@ -100,6 +100,7 @@ spring:
 ### 监控
 
 - Hikari 指标（actuator/prometheus）：4.x 内置绑定，`spring.datasource.dynamic.hikari-metrics.enabled` 默认 true；
+- 路由决策指标：存在 Micrometer MeterRegistry 和可确定的 DynamicRoutingDataSource 时自动计数（独立于 Hikari 指标开关），指标名 `dynamic-datasource.routes`，标签 `datasource` 为实际解析到的数据源名、`group` 为命中的组名（直接路由为空）。此指标计数的是成功解析，包含显式查找，不表示 SQL 执行次数或事务复用的连接次数；动态租户场景需留意数据源名称的标签基数。
 - Druid 监控页（stat-view-servlet）：框架不会自动注册，需手动注册 `StatViewServlet` 或保留 druid starter 的监控配置。
 
 ## 三、密码加密（ENC）
