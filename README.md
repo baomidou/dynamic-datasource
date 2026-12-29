@@ -99,7 +99,7 @@ dynamic-datasource chooses which `DataSource` a call uses. It deliberately does 
 | Area | What you get |
 | --- | --- |
 | **Grouping** | Pure multi-DB, read/write splitting, one-master-many-slaves, or a mix of all three, expressed by naming alone. |
-| **Routing** | `@DS` on method / class / interface / abstract class, nearest declaration wins; group names resolve through a load-balanced or random strategy. |
+| **Routing** | `@DS` on method / class / interface / abstract class, nearest declaration wins; groups support round robin, random and smooth weighted round robin. |
 | **Transactions** | Local multi-datasource transactions via `@DSTransactional` (7 propagation levels), plus Seata `AT` / `XA` and Atomikos XA for truly distributed commits. |
 | **Security** | `ENC(...)` encrypted credentials out of the box, customisable algorithm and public key; SpEL type access restricted by default. |
 | **Lifecycle** | Start with zero datasources, lazy-initialise on first use, add/remove datasources at runtime, graceful shutdown that waits for in-flight connections. |
@@ -243,10 +243,36 @@ how `@Master` and `@Slave` are shipped, and it lets you define a domain-specific
 
 1. All datasource configuration keys are read under `spring.datasource.dynamic.datasource`.
 2. The segment before the first `_` is the **group name**; names sharing a group are pooled into one `GroupDataSource`.
-3. You may switch to a group name or to a concrete datasource name; groups are resolved by `strategy` (load balance by default, `RandomDynamicDataSourceStrategy` optional).
+3. You may switch to a group name or to a concrete datasource name. The default group strategy is round robin. You can also select `RandomDynamicDataSourceStrategy` or `WeightedDynamicDataSourceStrategy`.
 4. The default datasource is `master`, overridable via `spring.datasource.dynamic.primary`.
 5. Resolution priority, nearest wins: **programmatic push (`DynamicDataSourceContextHolder.push`) > method annotation > class annotation**, and `@DS` inherited from interfaces or abstract classes is honoured.
 6. The datasource stack is pushed and popped per invocation, so `ServiceA >>> ServiceB >>> ServiceC` nesting across different datasources behaves as expected.
+
+### Smooth weighted round robin
+
+To give a larger replica three times as many routing decisions as a smaller one, add these
+properties to your existing datasource configuration.
+
+```yaml
+spring:
+  datasource:
+    dynamic:
+      strategy: com.baomidou.dynamic.datasource.strategy.WeightedDynamicDataSourceStrategy
+      datasource:
+        slave_1:
+          weight: 3
+        slave_2:
+          weight: 1
+```
+
+With stable membership, every four selections of `@DS("slave")` go three times to `slave_1`
+and once to `slave_2`. Each group keeps its own scores. Weights must be positive integers
+and default to 1. The default and random strategies ignore them. Refreshing only a weight
+keeps the connection pool open. Changing membership or weights starts a new round.
+
+An explicit `@DS("slave_1")` bypasses group selection. Reusing a transaction-bound connection
+does not advance the rotation. Replicas may lag after writes, so choose the primary for
+reads that must see a preceding write. This strategy does not detect or retry failed connections.
 
 ## Transactions
 

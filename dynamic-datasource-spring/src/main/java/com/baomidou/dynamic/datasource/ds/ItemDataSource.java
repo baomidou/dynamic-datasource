@@ -50,6 +50,15 @@ public class ItemDataSource extends AbstractDataSource implements Closeable {
 
     private SeataMode seataMode;
 
+    // 权重可原地刷新，不影响数据源身份或已有连接。
+    @EqualsAndHashCode.Exclude
+    private volatile int weight;
+
+    public ItemDataSource(String name, DataSource realDataSource, DataSource dataSource,
+                          Boolean p6spy, Boolean seata, SeataMode seataMode) {
+        this(name, realDataSource, dataSource, p6spy, seata, seataMode, 1);
+    }
+
     @Override
     public Connection getConnection() throws SQLException {
         return dataSource.getConnection();

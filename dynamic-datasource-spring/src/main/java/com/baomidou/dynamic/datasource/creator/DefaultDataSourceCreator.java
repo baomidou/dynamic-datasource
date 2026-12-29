@@ -149,7 +149,8 @@ public class DefaultDataSourceCreator {
             }
             log.debug("dynamic-datasource [{}] wrap seata plugin transaction mode ", name);
         }
-        return new ItemDataSource(name, dataSource, targetDataSource, enabledP6spy, enabledSeata, seataMode);
+        return new ItemDataSource(name, dataSource, targetDataSource, enabledP6spy, enabledSeata, seataMode,
+                dataSourceProperty.getWeight());
     }
 
 }

@@ -18,6 +18,7 @@ package com.baomidou.dynamic.datasource.spring.boot.autoconfigure;
 import com.baomidou.dynamic.datasource.DynamicRoutingDataSource;
 import com.baomidou.dynamic.datasource.creator.DataSourceProperty;
 import com.baomidou.dynamic.datasource.creator.DefaultDataSourceCreator;
+import com.baomidou.dynamic.datasource.ds.ItemDataSource;
 import com.baomidou.dynamic.datasource.toolkit.DsPropertyFingerprint;
 import com.baomidou.dynamic.datasource.toolkit.DsStrUtils;
 import lombok.Data;
@@ -153,7 +154,14 @@ public class DynamicDataSourceRefresher implements InitializingBean {
             }
             String newFingerprint = fingerprint(name, property);
             if (newFingerprint.equals(fingerprints.get(name))) {
-                result.getSkipped().add(name);
+                // 仅权重变化时更新组内路由，保留连接池和已借出的连接。
+                DataSource current = routingDataSource.getDataSources().get(name);
+                if (current instanceof ItemDataSource && ((ItemDataSource) current).getWeight() != property.getWeight()) {
+                    ((ItemDataSource) current).setWeight(property.getWeight());
+                    result.getUpdated().add(name);
+                } else {
+                    result.getSkipped().add(name);
+                }
                 continue;
             }
             boolean isNew = !fingerprints.containsKey(name);
@@ -227,7 +235,7 @@ public class DynamicDataSourceRefresher implements InitializingBean {
         Boolean lazy = property.getLazy() == null ? properties.getLazy() : property.getLazy();
         String publicKey = DsStrUtils.hasText(property.getPublicKey())
                 ? property.getPublicKey() : properties.getPublicKey();
-        return DsPropertyFingerprint.of(property, "poolName", "lazy", "publicKey")
+        return DsPropertyFingerprint.of(property, "poolName", "lazy", "publicKey", "weight")
                 + "|poolName=" + poolName
                 + "|lazy=" + lazy
                 + "|publicKey=" + publicKey;
@@ -244,7 +252,7 @@ public class DynamicDataSourceRefresher implements InitializingBean {
          */
         private final Set<String> added = new LinkedHashSet<>();
         /**
-         * 配置变更、连接池已重建的数据源
+         * 配置变更的数据源（仅权重变化时复用原池）
          */
         private final Set<String> updated = new LinkedHashSet<>();
         /**

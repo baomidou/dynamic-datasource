@@ -17,6 +17,7 @@ package com.baomidou.dynamic.datasource.ds;
 
 import com.baomidou.dynamic.datasource.exception.CannotFindDataSourceException;
 import com.baomidou.dynamic.datasource.strategy.LoadBalanceDynamicDataSourceStrategy;
+import com.baomidou.dynamic.datasource.strategy.WeightedDynamicDataSourceStrategy;
 import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
@@ -88,6 +89,62 @@ class GroupDataSourceTest {
 
         group.determineDsKey();
         assertThat(captured).containsExactlyInAnyOrder("ds_1", "ds_2");
+    }
+
+    @Test
+    void weightedRoutingFollowsAddedReplacedAndRemovedMembers() {
+        GroupDataSource group = new GroupDataSource("g", new WeightedDynamicDataSourceStrategy());
+        DataSource raw = mock(DataSource.class);
+        ItemDataSource weighted = new ItemDataSource("g_1", raw, raw, false, false, null, 3);
+        group.addDatasource("g_1", weighted);
+        assertThat(group.determineDataSource()).isSameAs(weighted);
+
+        // 直接注册的普通数据源没有配置，按权重 1 参与轮询。
+        group.addDatasource("g_2", raw);
+        List<String> picks = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            picks.add(group.determineDsKey());
+        }
+        assertThat(picks).containsExactlyInAnyOrder("g_1", "g_1", "g_1", "g_2");
+
+        ItemDataSource replacement = new ItemDataSource("g_1", raw, raw, false, false, null);
+        group.addDatasource("g_1", replacement);
+        assertThat(new String[]{group.determineDsKey(), group.determineDsKey()})
+                .containsExactlyInAnyOrder("g_1", "g_2");
+        group.removeDatasource("g_2");
+        assertThat(group.determineDataSource()).isSameAs(replacement);
+        group.removeDatasource("g_1");
+        assertThatThrownBy(group::determineDataSource).isInstanceOf(CannotFindDataSourceException.class);
+    }
+
+    @Test
+    void retriesIfASelectedMemberDisappearsBeforeLookup() {
+        // 在选出名称和取连接池之间移除该成员，稳定复现并发下线的时序。
+        GroupDataSource group = new GroupDataSource("g", new WeightedDynamicDataSourceStrategy()) {
+            @Override
+            public String determineDsKey() {
+                String name = super.determineDsKey();
+                if ("g_1".equals(name)) {
+                    removeDatasource(name);
+                }
+                return name;
+            }
+        };
+        DataSource remaining = mock(DataSource.class);
+        DataSource first = mock(DataSource.class);
+        group.addDatasource("g_1", new ItemDataSource("g_1", first, first, false, false, null, 3));
+        group.addDatasource("g_2", remaining);
+        assertThat(group.determineDataSource()).isSameAs(remaining);
+    }
+
+    @Test
+    void defaultRoundRobinIgnoresConfiguredWeights() {
+        GroupDataSource group = new GroupDataSource("g", new LoadBalanceDynamicDataSourceStrategy());
+        DataSource raw = mock(DataSource.class);
+        group.addDatasource("g_1", new ItemDataSource("g_1", raw, raw, false, false, null, 10));
+        group.addDatasource("g_2", raw);
+        assertThat(new String[]{group.determineDsKey(), group.determineDsKey()})
+                .containsExactlyInAnyOrder("g_1", "g_2");
     }
 
     @Test
