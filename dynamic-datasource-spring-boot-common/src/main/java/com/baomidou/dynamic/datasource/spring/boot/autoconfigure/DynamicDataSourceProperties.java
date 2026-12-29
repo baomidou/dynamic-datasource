@@ -23,6 +23,7 @@ import com.baomidou.dynamic.datasource.creator.dbcp.Dbcp2Config;
 import com.baomidou.dynamic.datasource.creator.druid.DruidConfig;
 import com.baomidou.dynamic.datasource.creator.hikaricp.HikariCpConfig;
 import com.baomidou.dynamic.datasource.creator.oracleucp.OracleUcpConfig;
+import com.baomidou.dynamic.datasource.ds.GroupFailoverConfig;
 import com.baomidou.dynamic.datasource.enums.SeataMode;
 import com.baomidou.dynamic.datasource.strategy.DynamicDataSourceStrategy;
 import com.baomidou.dynamic.datasource.strategy.LoadBalanceDynamicDataSourceStrategy;
@@ -58,6 +59,11 @@ public class DynamicDataSourceProperties {
      * 是否启用严格模式,默认不启动. 严格模式下未匹配到数据源直接报错, 非严格模式下则使用默认数据源primary所设置的数据源
      */
     private Boolean strict = false;
+    /**
+     * 按组名配置取连接失败后的切换和隔离。默认关闭，具体库名始终直连。
+     * 例如 group-failover.slave.enabled=true，连续 3 次失败后隔离 30 秒。
+     */
+    private Map<String, GroupFailoverConfig> groupFailover = new LinkedHashMap<>();
     /**
      * 是否使用p6spy输出，默认不输出
      */

@@ -75,6 +75,7 @@ public class DynamicDataSourceAutoConfiguration implements InitializingBean {
         DynamicRoutingDataSource dataSource = new DynamicRoutingDataSource(providers);
         dataSource.setPrimary(properties.getPrimary());
         dataSource.setStrict(properties.getStrict());
+        dataSource.setGroupFailover(properties.getGroupFailover());
         dataSource.setStrategy(properties.getStrategy());
         dataSource.setP6spy(properties.getP6spy());
         dataSource.setSeata(properties.getSeata());
