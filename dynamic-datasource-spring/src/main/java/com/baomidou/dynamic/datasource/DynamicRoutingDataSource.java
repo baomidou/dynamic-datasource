@@ -19,6 +19,7 @@ import com.baomidou.dynamic.datasource.destroyer.DataSourceDestroyer;
 import com.baomidou.dynamic.datasource.destroyer.DefaultDataSourceDestroyer;
 import com.baomidou.dynamic.datasource.ds.AbstractRoutingDataSource;
 import com.baomidou.dynamic.datasource.ds.GroupDataSource;
+import com.baomidou.dynamic.datasource.ds.GroupFailoverConfig;
 import com.baomidou.dynamic.datasource.ds.ItemDataSource;
 import com.baomidou.dynamic.datasource.exception.CannotFindDataSourceException;
 import com.baomidou.dynamic.datasource.provider.DynamicDataSourceProvider;
@@ -33,6 +34,7 @@ import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
 
 import javax.sql.DataSource;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +59,8 @@ public class DynamicRoutingDataSource extends AbstractRoutingDataSource implemen
      * 分组数据库
      */
     private final Map<String, GroupDataSource> groupDataSources = new ConcurrentHashMap<>();
+    @Setter
+    private Map<String, GroupFailoverConfig> groupFailover = Collections.emptyMap();
     private final List<DynamicDataSourceProvider> providers;
     @Setter
     private Class<? extends DynamicDataSourceStrategy> strategy = LoadBalanceDynamicDataSourceStrategy.class;
@@ -120,7 +124,7 @@ public class DynamicRoutingDataSource extends AbstractRoutingDataSource implemen
         }
         GroupDataSource groupDataSource = groupDataSources.get(primary);
         if (groupDataSource != null) {
-            return groupDataSource.determineDataSource();
+            return groupDataSource.routingDataSource();
         }
         throw new CannotFindDataSourceException("dynamic-datasource can not find primary datasource");
     }
@@ -159,7 +163,7 @@ public class DynamicRoutingDataSource extends AbstractRoutingDataSource implemen
             GroupDataSource groupDataSource = groupDataSources.get(ds);
             if (groupDataSource != null) {
                 log.debug("dynamic-datasource switch to the datasource named [{}]", ds);
-                return groupDataSource.determineDataSource();
+                return groupDataSource.routingDataSource();
             }
         }
         DataSource dataSource = dataSourceMap.get(ds);
@@ -202,7 +206,8 @@ public class DynamicRoutingDataSource extends AbstractRoutingDataSource implemen
             GroupDataSource groupDataSource = groupDataSources.get(group);
             if (groupDataSource == null) {
                 try {
-                    groupDataSource = new GroupDataSource(group, strategy.getDeclaredConstructor().newInstance());
+                    groupDataSource = new GroupDataSource(group, strategy.getDeclaredConstructor().newInstance(),
+                            groupFailover.get(group));
                     groupDataSources.put(group, groupDataSource);
                 } catch (Exception e) {
                     throw new RuntimeException("dynamic-datasource - add the datasource named " + ds + " error", e);

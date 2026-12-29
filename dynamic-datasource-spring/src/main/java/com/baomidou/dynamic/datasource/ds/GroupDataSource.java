@@ -17,10 +17,15 @@ package com.baomidou.dynamic.datasource.ds;
 
 import com.baomidou.dynamic.datasource.exception.CannotFindDataSourceException;
 import com.baomidou.dynamic.datasource.strategy.DynamicDataSourceStrategy;
+import lombok.AccessLevel;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.ToString;
 
 import javax.sql.DataSource;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -41,9 +46,26 @@ public class GroupDataSource {
 
     private Map<String, DataSource> dataSourceMap = new ConcurrentHashMap<>();
 
+    @Getter(AccessLevel.NONE)
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
+    private final GroupFailoverDataSource failover;
+
     public GroupDataSource(String groupName, DynamicDataSourceStrategy dynamicDataSourceStrategy) {
+        this(groupName, dynamicDataSourceStrategy, null);
+    }
+
+    public GroupDataSource(String groupName, DynamicDataSourceStrategy dynamicDataSourceStrategy,
+                           GroupFailoverConfig config) {
         this.groupName = groupName;
         this.dynamicDataSourceStrategy = dynamicDataSourceStrategy;
+        this.failover = config != null && config.isEnabled()
+                ? new GroupFailoverDataSource(this, config, System::nanoTime) : null;
+    }
+
+    /** 启用切换时延迟到取连接再选库，事务内仍复用已绑定的连接。 */
+    public DataSource routingDataSource() {
+        return failover == null ? determineDataSource() : failover;
     }
 
     /**
@@ -54,14 +76,22 @@ public class GroupDataSource {
      * @return the previous value associated with ds, or null if there was no mapping for ds.
      */
     public DataSource addDatasource(String ds, DataSource dataSource) {
-        return dataSourceMap.put(ds, dataSource);
+        DataSource previous = dataSourceMap.put(ds, dataSource);
+        if (failover != null) {
+            failover.forget(ds, previous);
+        }
+        return previous;
     }
 
     /**
      * @param ds the name of the datasource
      */
     public DataSource removeDatasource(String ds) {
-        return dataSourceMap.remove(ds);
+        DataSource previous = dataSourceMap.remove(ds);
+        if (failover != null) {
+            failover.forget(ds, previous);
+        }
+        return previous;
     }
 
     /**
@@ -70,11 +100,15 @@ public class GroupDataSource {
      * @return the name of the datasource
      */
     public String determineDsKey() {
-        if (dataSourceMap.isEmpty()) {
+        return determineDsKey(new ArrayList<>(dataSourceMap.keySet()));
+    }
+
+    String determineDsKey(List<String> names) {
+        if (names.isEmpty()) {
             // 防御兼定位：对空集合取模会把底层策略的 / by zero 包装成带组名的明确异常
             throw new CannotFindDataSourceException("dynamic-datasource group [" + groupName + "] has no datasource");
         }
-        return dynamicDataSourceStrategy.determineKey(new ArrayList<>(dataSourceMap.keySet()));
+        return dynamicDataSourceStrategy.determineKey(names);
     }
 
     /**

@@ -239,6 +239,37 @@ Any annotation that is itself meta-annotated with `@DS` works as a datasource sw
 how `@Master` and `@Slave` are shipped, and it lets you define a domain-specific one such as
 `@OracleDs` declared as `@DS("oracle")`.
 
+### Optional connection failover within a group
+
+For interchangeable read replicas, opt in per group. This example adds failover to an
+existing `slave` group such as `slave_1` and `slave_2`.
+
+```yaml
+spring:
+  datasource:
+    dynamic:
+      group-failover:
+        slave:
+          enabled: true
+          failure-threshold: 3
+          cooldown: 30s
+```
+
+When `@DS("slave")` cannot acquire a connection, the routing strategy picks another
+eligible member. Each member is tried at most once per request. Connection failures
+(JDBC connection exceptions, SQLState class 08, recoverable exceptions and timeouts)
+can trigger a switch. Authentication failures propagate to the caller.
+
+After three consecutive failures, the member is excluded for 30 seconds by default.
+The first request to select it after that interval probes it. Other callers continue
+using healthy members. Success immediately returns the new connection to the caller.
+A failed probe restarts the cooldown. Set `cooldown: 0s` to switch without quarantine.
+No background thread is required. Each pool's connection timeout still applies.
+
+Explicit names such as `@DS("slave_1")` bypass failover. A bound transaction keeps its
+connection, and SQL statements are never replayed. Replicas can have different lag.
+Use the primary for reads that must see a preceding write.
+
 ## Naming conventions & routing rules
 
 1. All datasource configuration keys are read under `spring.datasource.dynamic.datasource`.

@@ -231,6 +231,31 @@ public class UserServiceImpl implements UserService {
 只要一个注解自身被 `@DS` 元注解标注，它就能当作数据源切换注解使用——`@Master`、`@Slave` 就是这么来的，
 你也可以据此定义属于自己业务语义的注解（例如内部标注 `@DS("oracle")` 的 `@OracleDs`）。
 
+### 组内连接故障转移
+
+故障转移默认关闭。假设已有 `slave_1`、`slave_2` 两个可互相替代的从库，可只为 `slave` 组开启。
+
+```yaml
+spring:
+  datasource:
+    dynamic:
+      group-failover:
+        slave:
+          enabled: true
+          failure-threshold: 3
+          cooldown: 30s
+```
+
+通过 `@DS("slave")` 获取连接时，如果遇到 JDBC 连接异常、SQLState 以 08 开头的异常、可恢复异常或超时，
+框架会按原策略从组内剩余可用成员中选择下一个库。一次请求对每个成员最多尝试一次。认证失败直接返回错误。
+
+默认连续失败 3 次后隔离该成员 30 秒。冷却期结束后，首次选中它的请求会探测恢复，其他请求仍可访问健康库。
+探测成功后直接使用该连接，失败则重新隔离。配置 `cooldown: 0s` 可只切换、不隔离。无需后台探测线程，
+每次取连接的超时仍由各连接池控制。
+
+指定具体库名（如 `@DS("slave_1")`）时不切换。事务内继续使用已绑定的连接，框架不会重放 SQL。
+各从库的复制延迟可能不同，写入后必须立即读到新值时应指定主库。
+
 ## 命名约定与切换规则
 
 1. 所有数据源配置均位于 `spring.datasource.dynamic.datasource` 之下。

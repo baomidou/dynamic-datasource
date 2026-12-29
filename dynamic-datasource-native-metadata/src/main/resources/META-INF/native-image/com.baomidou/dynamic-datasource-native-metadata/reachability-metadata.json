@@ -553,6 +553,14 @@
       "condition": {
         "typeReached": "com.baomidou.dynamic.datasource.DynamicRoutingDataSource"
       },
+      "type": "com.baomidou.dynamic.datasource.ds.GroupFailoverConfig",
+      "allPublicConstructors": true,
+      "allPublicMethods": true
+    },
+    {
+      "condition": {
+        "typeReached": "com.baomidou.dynamic.datasource.DynamicRoutingDataSource"
+      },
       "type": "com.baomidou.dynamic.datasource.strategy.LoadBalanceDynamicDataSourceStrategy",
       "methods": [
         {
