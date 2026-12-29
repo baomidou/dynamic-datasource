@@ -89,11 +89,11 @@ public class DynamicDataSourceProperties {
      */
     private String publicKey = CryptoUtils.DEFAULT_PUBLIC_KEY_STRING;
     /**
-     * 每一个数据源
+     * 每个数据源的配置。启用平滑加权轮询时，按 datasource.&lt;name&gt;.weight 分配组内流量，默认权重为 1。
      */
     private Map<String, DataSourceProperty> datasource = new LinkedHashMap<>();
     /**
-     * 多数据源选择算法clazz，默认负载均衡算法
+     * 组内选择策略，默认轮询。显式配置 WeightedDynamicDataSourceStrategy 才启用加权轮询。
      */
     private Class<? extends DynamicDataSourceStrategy> strategy = LoadBalanceDynamicDataSourceStrategy.class;
     /**

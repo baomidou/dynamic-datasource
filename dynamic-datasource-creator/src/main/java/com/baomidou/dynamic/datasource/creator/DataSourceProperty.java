@@ -40,6 +40,10 @@ public class DataSourceProperty {
      */
     private String poolName;
     /**
+     * 组内平滑加权轮询的权重，默认为 1。其他策略不使用该值。
+     */
+    private int weight = 1;
+    /**
      * 连接池类型，如果不设置自动查找 Druid > HikariCp
      */
     private Class<? extends DataSource> type;
@@ -111,4 +115,11 @@ public class DataSourceProperty {
      * 解密公匙(如果未设置默认使用全局的)
      */
     private String publicKey;
+
+    public void setWeight(int weight) {
+        if (weight <= 0) {
+            throw new IllegalArgumentException("Datasource weight must be positive");
+        }
+        this.weight = weight;
+    }
 }

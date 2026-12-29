@@ -21,6 +21,7 @@ import lombok.Data;
 
 import javax.sql.DataSource;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -53,14 +54,14 @@ public class GroupDataSource {
      * @param dataSource datasource
      * @return the previous value associated with ds, or null if there was no mapping for ds.
      */
-    public DataSource addDatasource(String ds, DataSource dataSource) {
+    public synchronized DataSource addDatasource(String ds, DataSource dataSource) {
         return dataSourceMap.put(ds, dataSource);
     }
 
     /**
      * @param ds the name of the datasource
      */
-    public DataSource removeDatasource(String ds) {
+    public synchronized DataSource removeDatasource(String ds) {
         return dataSourceMap.remove(ds);
     }
 
@@ -70,11 +71,17 @@ public class GroupDataSource {
      * @return the name of the datasource
      */
     public String determineDsKey() {
-        if (dataSourceMap.isEmpty()) {
+        List<String> names = new ArrayList<>(dataSourceMap.keySet());
+        if (names.isEmpty()) {
             // 防御兼定位：对空集合取模会把底层策略的 / by zero 包装成带组名的明确异常
             throw new CannotFindDataSourceException("dynamic-datasource group [" + groupName + "] has no datasource");
         }
-        return dynamicDataSourceStrategy.determineKey(new ArrayList<>(dataSourceMap.keySet()));
+        return dynamicDataSourceStrategy.determineKey(names, this::weightOf);
+    }
+
+    private int weightOf(String name) {
+        DataSource member = dataSourceMap.get(name);
+        return member instanceof ItemDataSource ? ((ItemDataSource) member).getWeight() : 1;
     }
 
     /**
@@ -83,7 +90,14 @@ public class GroupDataSource {
      * @return the datasource
      */
     public DataSource determineDataSource() {
-        return dataSourceMap.get(determineDsKey());
+        DataSource selected = dataSourceMap.get(determineDsKey());
+        if (selected != null) {
+            return selected;
+        }
+        // 选中后成员恰好被移除。仅在此时与组内增删互斥，按最新成员重新选一次。
+        synchronized (this) {
+            return dataSourceMap.get(determineDsKey());
+        }
     }
 
     /**

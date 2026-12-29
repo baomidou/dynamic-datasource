@@ -16,6 +16,7 @@
 package com.baomidou.dynamic.datasource.strategy;
 
 import java.util.List;
+import java.util.function.ToIntFunction;
 
 /**
  * The interface of dynamic datasource switch strategy
@@ -23,6 +24,7 @@ import java.util.List;
  * @author TaoYu Kanyuxia
  * @see RandomDynamicDataSourceStrategy
  * @see LoadBalanceDynamicDataSourceStrategy
+ * @see WeightedDynamicDataSourceStrategy
  * @since 1.0.0
  */
 public interface DynamicDataSourceStrategy {
@@ -34,4 +36,15 @@ public interface DynamicDataSourceStrategy {
      * @return final dataSource
      */
     String determineKey(List<String> dsNames);
+
+    /**
+     * 按需查询组内成员的权重。已有策略（含 lambda）仍只需实现单参数方法。
+     *
+     * @param dsNames 当前组内的数据源名称
+     * @param weightOf 按数据源名称获取正整数权重
+     * @return 选中的数据源名称
+     */
+    default String determineKey(List<String> dsNames, ToIntFunction<String> weightOf) {
+        return determineKey(dsNames);
+    }
 }

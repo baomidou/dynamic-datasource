@@ -95,7 +95,7 @@ dynamic-datasource 只决定一次调用使用哪个 `DataSource`，以下事情
 | 维度 | 能力 |
 | --- | --- |
 | **数据源分组** | 纯粹多库、读写分离、一主多从、混合模式，全靠命名即可表达。 |
-| **动态路由** | `@DS` 可标注在方法/类/接口/抽象类上，就近生效；组名走负载均衡或随机策略。 |
+| **动态路由** | `@DS` 可标注在方法/类/接口/抽象类上，就近生效。组内支持轮询、随机和平滑加权轮询。 |
 | **事务支持** | `@DSTransactional` 本地多数据源事务（7 种传播行为），Seata `AT` / `XA` 与 Atomikos XA 分布式事务。 |
 | **配置加密** | 内置 `ENC(...)` 敏感信息加密，算法与公钥可自定义；SpEL 类型访问默认关闭。 |
 | **生命周期** | 支持无数据源启动、懒加载、运行期动态增删数据源、优雅关闭（等待活跃连接）。 |
@@ -235,10 +235,33 @@ public class UserServiceImpl implements UserService {
 
 1. 所有数据源配置均位于 `spring.datasource.dynamic.datasource` 之下。
 2. 第一个 `_` 之前的部分为 **组名**，同组的数据源会被归入同一个 `GroupDataSource`。
-3. 切换目标既可以是组名也可以是具体数据源名；组由 `strategy` 解析（默认负载均衡，可选随机）。
+3. 切换目标既可以是组名也可以是具体数据源名。组内默认轮询，可通过 `strategy` 选择随机或平滑加权轮询。
 4. 默认数据源名为 `master`，可通过 `spring.datasource.dynamic.primary` 修改。
 5. 优先级由高到低：**代码中主动切换（`DynamicDataSourceContextHolder.push`）> 方法上的注解 > 类上的注解**，同时支持继承自接口与抽象类的 `@DS`。
 6. 数据源以栈的形式压入/弹出，因此 `ServiceA >>> ServiceB >>> ServiceC` 跨库多层嵌套切换行为符合预期。
+
+### 平滑加权轮询
+
+假设从库 `slave_1` 的处理能力是 `slave_2` 的三倍，可以在已有的数据源配置中补充以下属性。
+
+```yaml
+spring:
+  datasource:
+    dynamic:
+      strategy: com.baomidou.dynamic.datasource.strategy.WeightedDynamicDataSourceStrategy
+      datasource:
+        slave_1:
+          weight: 3
+        slave_2:
+          weight: 1
+```
+
+组内成员和权重保持不变时，`@DS("slave")` 每选库四次，三次选中 `slave_1`，一次选中 `slave_2`。
+每个组独立轮询。权重必须是正整数，默认为 1。默认轮询和随机策略忽略权重。仅刷新权重时复用原连接池，
+成员或权重变化后重新开始轮询。
+
+指定 `@DS("slave_1")` 时直接访问该库。事务内复用已绑定的连接时不会重新选库。
+从库可能存在复制延迟，写入后需要立即读到新值时应指定主库。该策略不检测故障或重试连接。
 
 ## 事务支持
 
